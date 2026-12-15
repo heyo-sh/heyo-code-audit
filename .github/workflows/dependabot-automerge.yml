@@ -1,22 +1,129 @@
-name: Dependabot auto-merge
+name: Dependabot
 
-# Patch and minor updates merge themselves once the required checks pass;
-# majors wait for a person. Auto-merge is enabled with the heyo-release app's
-# token (Dependabot secrets HEYO_RELEASE_CLIENT_ID and HEYO_RELEASE_PRIVATE_KEY)
-# instead of GITHUB_TOKEN: a merge made with GITHUB_TOKEN would not start the
-# workflows on main.
+# Dependabot pull requests get a rebuilt action bundle and, for patch and minor
+# updates, auto-merge.
+#
+# Bundle: a bump that changes the bundled code fails CI until the committed
+# dist/action.js is rebuilt. The bundle job rebuilds it from the pull request
+# head without any secrets, because the build runs the updated dependencies.
+# The commit job then commits only that file with the heyo-release app's token,
+# so CI runs again on the new head. The commit message carries
+# [dependabot skip], which lets Dependabot keep rebasing the pull request over
+# it; each rebase rebuilds the bundle again.
+#
+# Auto-merge: patch and minor updates merge themselves once the required checks
+# pass; majors wait for a person. Auto-merge is enabled with the heyo-release
+# app's token instead of GITHUB_TOKEN: a merge made with GITHUB_TOKEN would not
+# start the workflows on main.
+#
+# Only Dependabot's own pushes run these jobs, so the app's bundle commit and
+# pushes by people are left to CI. Both jobs use the Dependabot secrets
+# HEYO_RELEASE_CLIENT_ID and HEYO_RELEASE_PRIVATE_KEY.
 
 on: pull_request
 
 permissions:
   contents: read
-  pull-requests: read
+
+concurrency:
+  # A newer Dependabot push supersedes the older run of the same pull request.
+  group: dependabot-${{ github.event.pull_request.number }}-${{ github.actor }}
+  cancel-in-progress: true
 
 jobs:
+  bundle:
+    name: Rebuild the action bundle
+    if: github.actor == 'dependabot[bot]' && github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.compare.outputs.changed }}
+    steps:
+      - name: Check out the pull request head
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          # Keep in step with ci.yml: the bundle differs between Bun versions.
+          bun-version: 1.3.1
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build the action bundle
+        run: bun run build
+
+      - name: Compare with the committed bundle
+        id: compare
+        run: |
+          if git diff --quiet -- dist/action.js; then
+            echo "The committed bundle is up to date."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload the rebuilt bundle
+        if: steps.compare.outputs.changed == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: action-bundle
+          path: dist/action.js
+          if-no-files-found: error
+          retention-days: 1
+
+  commit-bundle:
+    name: Commit the rebuilt bundle
+    needs: bundle
+    if: needs.bundle.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create a heyo-release token
+        id: app
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.HEYO_RELEASE_CLIENT_ID }}
+          private-key: ${{ secrets.HEYO_RELEASE_PRIVATE_KEY }}
+          permission-contents: write
+
+      - name: Check out the pull request head
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          token: ${{ steps.app.outputs.token }}
+
+      - name: Download the rebuilt bundle
+        uses: actions/download-artifact@v8
+        with:
+          name: action-bundle
+          path: ${{ runner.temp }}/action-bundle
+
+      - name: Commit and push the bundle
+        env:
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          cp "$RUNNER_TEMP/action-bundle/action.js" dist/action.js
+          user_id=$(gh api "/users/${APP_SLUG}%5Bbot%5D" --jq .id)
+          git config user.name "${APP_SLUG}[bot]"
+          git config user.email "${user_id}+${APP_SLUG}[bot]@users.noreply.github.com"
+          git add dist/action.js
+          git commit --quiet --message "chore: rebuild the action bundle [dependabot skip]"
+          # Fast-forward only: if Dependabot pushed in the meantime, the run for
+          # its new head rebuilds the bundle instead.
+          git push origin "HEAD:refs/heads/${HEAD_REF}"
+
   auto-merge:
     name: Enable auto-merge
-    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    if: github.actor == 'dependabot[bot]' && github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - name: Read the update metadata
         id: metadata
