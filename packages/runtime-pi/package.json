@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@heyo-sh/code-audit-core": "workspace:*",
-    "@langfuse/otel": "6.1.1",
+    "@langfuse/otel": "6.2.0",
     "@langfuse/tracing": "6.2.0",
     "@mariozechner/pi-agent-core": "0.73.1",
     "@mariozechner/pi-ai": "0.73.1",
