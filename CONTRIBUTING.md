@@ -33,7 +33,11 @@ contains:
 - `packages/cli` — the GitHub Action entrypoint.
 
 The committed `dist/action.js` is the self-contained Action bundle executed by
-GitHub. Rebuild and commit it whenever a change affects the bundle.
+GitHub. Rebuild and commit it whenever a change affects the bundle. Build it
+with the Bun version pinned in `packageManager` and CI (1.3.1): other versions
+produce a different bundle, which fails CI and the `pre-push` hook. Dependabot
+pull requests get the rebuilt bundle committed automatically by the
+`dependabot-automerge.yml` workflow.
 
 ## Pull requests
 
