@@ -11,6 +11,17 @@ updates:
       # up to 1.9. Lift this when Langfuse supports OpenTelemetry SDK 3.
       - dependency-name: "@opentelemetry/api"
         versions: [">=1.10.0"]
+      # @langfuse/otel peers on the SDK 2.x line (core and sdk-trace-base ^2,
+      # the experimental exporters <0.300.0). Lift these together with the API
+      # ignore when Langfuse supports OpenTelemetry SDK 3.
+      - dependency-name: "@opentelemetry/core"
+        versions: [">=3.0.0"]
+      - dependency-name: "@opentelemetry/sdk-trace-base"
+        versions: [">=3.0.0"]
+      - dependency-name: "@opentelemetry/exporter-trace-otlp-http"
+        versions: [">=0.300.0"]
+      - dependency-name: "@opentelemetry/otlp-exporter-base"
+        versions: [">=0.300.0"]
     groups:
       development-dependencies:
         dependency-type: development
