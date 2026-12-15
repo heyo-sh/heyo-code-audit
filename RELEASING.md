@@ -5,22 +5,32 @@ and released only by GitHub Actions.
 
 ## Normal release flow
 
-1. For each consumer-visible change, run `bun run changeset`, choose the
-   smallest correct SemVer bump, and commit the generated file.
-2. Merge the pull request into `main`.
-3. The **Release** workflow creates or updates a version pull request.
-4. Review and merge that pull request. The workflow creates the immutable
-   `vX.Y.Z` tag and GitHub Release, then moves the stable major tag such as
-   `v1` for stable releases.
+Merge = release: there is no version pull request and no approval step.
 
-Before enabling the workflow, allow GitHub Actions to create pull requests in
-**Settings → Actions → General**. If tags are protected, allow the workflow to
-create immutable version tags and move stable major tags.
+1. For each consumer-visible change, run `bun run changeset`, choose the
+   smallest correct SemVer bump, and commit the generated file with the change.
+2. Merge the pull request into `main` (or turn on auto-merge when opening it).
+3. The **Release** workflow verifies `main` with the full CI. The `heyo-release`
+   app then runs `bun run version-packages`, commits the version and changelog
+   straight to `main`, creates the immutable `vX.Y.Z` tag and GitHub Release,
+   and moves the stable major tag such as `v1` for stable releases.
+
+A merge without changesets only runs the verification. If tagging fails after
+the version commit landed, start **Release** by hand on `main` (Actions →
+Release → Run workflow); it tags and releases the current version if it is
+missing.
+
+The workflow acts as the organization's `heyo-release` GitHub App: install it
+on the repository, add it to the bypass list of the `main` ruleset, and set the
+`HEYO_RELEASE_CLIENT_ID` variable and `HEYO_RELEASE_PRIVATE_KEY` secret (both
+also as Dependabot secrets for `dependabot-automerge.yml`). If tags are
+protected, allow the app to create immutable version tags and move stable major
+tags.
 
 ## First GitHub Marketplace publication
 
 GitHub Marketplace publication is a one-time manual step. Before merging the
-release pull request chosen for this publication, create an Actions variable
+pull request whose changeset starts this publication, create an Actions variable
 named `HEYO_RELEASE_DRAFT` with the value `true` in **Settings → Secrets and
 variables → Actions → Variables**. The release workflow creates a draft GitHub
 Release while still creating the immutable tag.
