@@ -25,6 +25,6 @@
     "@opentelemetry/exporter-trace-otlp-http": "0.223.3",
     "@opentelemetry/otlp-exporter-base": "0.223.3",
     "@opentelemetry/sdk-trace-base": "2.12.2",
-    "typebox": "1.4.10"
+    "typebox": "1.4.12"
   }
 }
